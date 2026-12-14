@@ -30,8 +30,18 @@ bool Receiver_IsIrqPin(uint16_t GPIO_Pin)
 // Call from main loop to service IRQs and read payloads via SPI (safe context)
 void Receiver_Process(void)
 {
-    while ((nrf24l01p_get_fifo_status() & 0x01) == 0)
+    // The nRF24 RX FIFO is 3 packets deep, so never loop more than that (+1 for
+    // a packet arriving mid-drain). Without this bound, a floating/unpowered
+    // radio (MISO stuck low reads FIFO_STATUS = 0x00 = "never empty") would hang
+    // the whole flight loop forever.
+    for (uint8_t reads = 0; reads < 4; reads++)
     {
+        uint8_t fifo_status = nrf24l01p_get_fifo_status();
+        if (fifo_status == 0xFF)   // reserved bit 7 set => bus fault, not a real status
+            break;
+        if (fifo_status & 0x01)    // RX_EMPTY
+            break;
+
         uint8_t payload[NRF24L01P_PAYLOAD_LENGTH];
         nrf24l01p_rx_receive(payload);
 
