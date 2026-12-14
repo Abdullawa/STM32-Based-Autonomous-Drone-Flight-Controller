@@ -38,12 +38,12 @@ static uint8_t read_register(uint8_t reg)
     uint8_t read_val;
 
     cs_low();
-    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000) != HAL_OK)
+    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
     }
-    if (HAL_SPI_Receive(NRF24L01P_SPI, &read_val, 1, 2000) != HAL_OK)
+    if (HAL_SPI_Receive(NRF24L01P_SPI, &read_val, 1, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
@@ -60,12 +60,12 @@ static uint8_t write_register(uint8_t reg, uint8_t value)
     uint8_t write_val = value;
 
     cs_low();
-    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000) != HAL_OK)
+    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
     }
-    if (HAL_SPI_Transmit(NRF24L01P_SPI, &write_val, 1, 2000) != HAL_OK)
+    if (HAL_SPI_Transmit(NRF24L01P_SPI, &write_val, 1, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
@@ -97,8 +97,8 @@ void nrf24l01p_rx_init(channel MHz, air_data_rate bps)
     uint8_t addr[5] = {0xE7, 0xE7, 0xE7, 0xE7, 0xE7};
     cs_low();
     uint8_t cmd = NRF24L01P_CMD_W_REGISTER | NRF24L01P_REG_RX_ADDR_P0;
-    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, 2000);
-    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, 2000);
+    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, NRF24L01P_SPI_TIMEOUT_MS);
+    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 
     nrf24l01p_prx_mode();
@@ -258,12 +258,12 @@ uint8_t nrf24l01p_read_rx_fifo(uint8_t* rx_payload)
     uint8_t command = NRF24L01P_CMD_R_RX_PAYLOAD;
     uint8_t status;
     cs_low();
-    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000) != HAL_OK)
+    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
     }
-    if (HAL_SPI_Receive(NRF24L01P_SPI, rx_payload, NRF24L01P_PAYLOAD_LENGTH, 2000) != HAL_OK)
+    if (HAL_SPI_Receive(NRF24L01P_SPI, rx_payload, NRF24L01P_PAYLOAD_LENGTH, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
@@ -278,12 +278,12 @@ uint8_t nrf24l01p_write_tx_fifo(uint8_t* tx_payload)
     uint8_t command = NRF24L01P_CMD_W_TX_PAYLOAD;
     uint8_t status;
     cs_low();
-    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000) != HAL_OK)
+    if (HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
     }
-    if (HAL_SPI_Transmit(NRF24L01P_SPI, tx_payload, NRF24L01P_PAYLOAD_LENGTH, 2000) != HAL_OK)
+    if (HAL_SPI_Transmit(NRF24L01P_SPI, tx_payload, NRF24L01P_PAYLOAD_LENGTH, NRF24L01P_SPI_TIMEOUT_MS) != HAL_OK)
     {
         cs_high();
         return 0xFF;
@@ -299,7 +299,7 @@ void nrf24l01p_flush_rx_fifo()
     uint8_t status;
 
     cs_low();
-    HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000);
+    HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 }
 
@@ -309,7 +309,7 @@ void nrf24l01p_flush_tx_fifo()
     uint8_t status;
 
     cs_low();
-    HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000);
+    HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 }
 
@@ -320,7 +320,7 @@ uint8_t nrf24l01p_get_status()
     HAL_StatusTypeDef result;
 
     cs_low();
-    result = HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000);
+    result = HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 
     dbg_hal_result = (uint8_t)result;

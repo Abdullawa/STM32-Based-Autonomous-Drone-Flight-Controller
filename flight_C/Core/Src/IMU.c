@@ -105,13 +105,20 @@ volatile uint8_t  dbg_i2c_last_result = 0xFF;
 void MPU6050_Read(int16_t *ax, int16_t *ay, int16_t *az,
                   int16_t *gx, int16_t *gy, int16_t *gz)
 {
+    // Last good sample, replayed if a read fails. Feeding zeros instead would
+    // look like "free fall + zero rotation" to the filters and jolt the attitude.
+    static int16_t last_good[6] = {0, 0, 0, 0, 0, 0};
+
     uint8_t buf[14];
-    HAL_StatusTypeDef result = HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDR, ACCEL_XOUT_H, 1, buf, 14, 100);
+    // A healthy 14-byte read takes ~1.6 ms at 100 kHz. 5 ms leaves margin while
+    // a dead bus costs the loop 5 ms instead of the old 100 ms.
+    HAL_StatusTypeDef result = HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDR, ACCEL_XOUT_H, 1, buf, 14, 5);
     dbg_i2c_last_result = (uint8_t)result;
     if (result != HAL_OK)
     {
         dbg_i2c_fail_count++;
-        *ax = *ay = *az = *gx = *gy = *gz = 0;
+        *ax = last_good[0]; *ay = last_good[1]; *az = last_good[2];
+        *gx = last_good[3]; *gy = last_good[4]; *gz = last_good[5];
         return;
     }
 
@@ -122,6 +129,9 @@ void MPU6050_Read(int16_t *ax, int16_t *ay, int16_t *az,
     *gx = (int16_t)(buf[8]  << 8 | buf[9]);
     *gy = (int16_t)(buf[10] << 8 | buf[11]);
     *gz = (int16_t)(buf[12] << 8 | buf[13]);
+
+    last_good[0] = *ax; last_good[1] = *ay; last_good[2] = *az;
+    last_good[3] = *gx; last_good[4] = *gy; last_good[5] = *gz;
 }
 
 void IMU_Init(void)

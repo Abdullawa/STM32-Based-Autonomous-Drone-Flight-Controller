@@ -30,6 +30,10 @@
 
 #define NRF24L01P_PAYLOAD_LENGTH          28    // 1 - 32bytes
 
+// SPI transfers to the radio take microseconds (a 29-byte write is ~50 us at
+// 5 MHz). 5 ms is generous, and a wedged bus now costs 5 ms, not 2 seconds.
+#define NRF24L01P_SPI_TIMEOUT_MS          5
+
 
 /* nRF24L01+ typedefs */
 typedef uint8_t count;
