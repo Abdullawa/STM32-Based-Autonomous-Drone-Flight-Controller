@@ -134,7 +134,7 @@ def parse_line(raw):
         return [
             fields['P'],
             fields['R'],
-            fields['YR'],   # no separate yaw angle — reuse yaw rate as placeholder
+            fields['YR'],   # NOTE: no yaw angle is telemetered; this trace shows yaw RATE (deg/s)
             fields['PR'],
             fields['RR'],
             fields['YR'],
@@ -151,8 +151,12 @@ def parse_line(raw):
 
 
 def update(_frame):
-    while ser.in_waiting:
+    # Guard in_waiting too: it raises if the USB serial port is unplugged,
+    # which previously killed the animation callback.
+    for _ in range(200):   # bounded: never spin forever if the base floods
         try:
+            if not ser.in_waiting:
+                break
             raw = ser.readline().decode('utf-8', errors='ignore')
         except Exception:
             break
