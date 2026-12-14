@@ -162,7 +162,11 @@ int main(void)
         float pitch_sp = 0.00f; //((controller.pitch) / 1000.0f) * 30.0f;
         float roll_sp  = 0.00f; //((controller.roll)  / 1000.0f) * 30.0f;
         float yaw_sp   = 0.00f; //((controller.yaw)   / 1000.0f) * 150.0f;
-        float throttle = (controller.throttle / 1000.0f) * MAX_MIX_OUTPUT;
+        // Radio value is an unvalidated int16: clamp to the legal 0..1000 range
+        int16_t throttle_raw = controller.throttle;
+        if (throttle_raw < 0)    throttle_raw = 0;
+        if (throttle_raw > 1000) throttle_raw = 1000;
+        float throttle = (throttle_raw / 1000.0f) * MAX_MIX_OUTPUT;
 
         // -------------------------------------------------------
         // 4. READ IMU (non-blocking)

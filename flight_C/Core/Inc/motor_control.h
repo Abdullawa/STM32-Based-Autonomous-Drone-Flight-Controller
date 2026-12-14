@@ -7,6 +7,10 @@
 // Maximum mixer output (units used by PID/mixer). Adjust to match PID tuning.
 #define MAX_MIX_OUTPUT 1000.0
 
+// Below this throttle (mixer units, 0..MAX_MIX_OUTPUT) all motors are forced to
+// minimum. 10 = 1% of range. Set to 0.0f to restore the old behaviour.
+#define MOTOR_OFF_THROTTLE 10.0f
+
 typedef struct{
     float motor_front_left;
     float motor_front_right;

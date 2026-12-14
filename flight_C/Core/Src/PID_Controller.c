@@ -194,6 +194,18 @@ void flight_control_loop(IMUData imu_data, float pitch_sp, float roll_sp,
 
     MotorControl mc = motor_mixing(throttle, pitch_cmd, roll_cmd, yaw_cmd);
 
+    // MOTOR-OFF GATE: with (almost) no throttle - stick at zero, or link lost
+    // (main.c zeroes throttle on link loss) - command every motor to minimum
+    // instead of letting the stabilising terms spin them. The PIDs above keep
+    // running so their state stays continuous when throttle comes back.
+    if (throttle < MOTOR_OFF_THROTTLE)
+    {
+        mc.motor_front_left  = 0.0f;
+        mc.motor_front_right = 0.0f;
+        mc.motor_back_left   = 0.0f;
+        mc.motor_back_right  = 0.0f;
+    }
+
     // ===================================================================
     // ANTI-SATURATION CHECK
     // ===================================================================
