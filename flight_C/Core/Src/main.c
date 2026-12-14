@@ -101,7 +101,6 @@ int main(void)
     nrf24l01p_rx_init(100, _2Mbps);
     dbg_radio_status = nrf24l01p_get_status();
     nrf24l01p_set_tx_address();
-    dbg_radio_status = dbg_radio_status;
 
     HAL_TIM_Base_Start(&htim5);
     get_dt_seconds();  // Seed the timer

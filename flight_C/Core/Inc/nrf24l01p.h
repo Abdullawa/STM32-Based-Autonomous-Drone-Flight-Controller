@@ -34,6 +34,10 @@
 // 5 MHz). 5 ms is generous, and a wedged bus now costs 5 ms, not 2 seconds.
 #define NRF24L01P_SPI_TIMEOUT_MS          5
 
+// 5-byte pipe/TX address, identical on drone, remote and telemetry base
+// (matches the RF24 library default 0xE7E7E7E7E7).
+#define NRF24L01P_ADDRESS                 {0xE7, 0xE7, 0xE7, 0xE7, 0xE7}
+
 
 /* nRF24L01+ typedefs */
 typedef uint8_t count;

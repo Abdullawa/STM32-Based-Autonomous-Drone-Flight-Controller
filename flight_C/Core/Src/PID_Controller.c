@@ -157,11 +157,11 @@ void flight_control_loop(IMUData imu_data, float pitch_sp, float roll_sp,
     }
 
     // ===================================================================
-    // OUTER LOOP — Angle to Rate Setpoint (slow, ~10 Hz)
+    // OUTER LOOP — Angle to Rate Setpoint (every 11th pass, ~57 Hz at 630 Hz)
     // ===================================================================
     if (outer_loop_counter++ >= 10)  // Increment FIRST, then check
     {
-        outer_loop_counter = 0;  // Reset to start the next 10-sample cycle
+        outer_loop_counter = 0;  // runs every 11th call (counter 0..10)
 
         pitch_rate_setpoint = PID_Update(&pitch_angle_pid, pitch_sp, imu_data.pitch,
                                             dt, throttle);

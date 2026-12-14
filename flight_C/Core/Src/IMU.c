@@ -337,59 +337,9 @@ IMUData IMU_GetAngles(float dt)
     return data;
 }
 
-// ------------------------------------------------------------------
-void IMU_PrintTelemetry(IMUData data)
-{
-    char msg[128];
-
-    int p = (int)round(data.pitch * 100.0);
-    int r = (int)round(data.roll  * 100.0);
-    int y = (int)round(data.yaw   * 100.0);
-
-    int len = snprintf(msg, sizeof(msg),
-        "IMU: pitch:%s%d.%02d roll:%s%d.%02d yaw:%s%d.%02d\r\n",
-        (p < 0 ? "-" : ""), abs(p)/100, abs(p)%100,
-        (r < 0 ? "-" : ""), abs(r)/100, abs(r)%100,
-        (y < 0 ? "-" : ""), abs(y)/100, abs(y)%100);
-
-    //HAL_UART_Transmit(&huart1, (uint8_t*)msg, (uint16_t)len, 100);
-}
-
 // ============================================================================
-// SUMMARY OF CHANGES
+// FILTERING CHAIN (current)
+//   Gyro  -> MPU6050 hardware DLPF (44 Hz) -> software EMA (GYRO_LPF_B)  -> Madgwick
+//   Accel -> MPU6050 hardware DLPF (44 Hz) -> software EMA (ACCEL_LPF_B) -> Madgwick
+// The per-sample EMAs are loop-rate dependent; see REVIEW_REPORT.md for tuning notes.
 // ============================================================================
-/*
-ORIGINAL FILTERING CHAIN:
-  Raw Gyro (8kHz) → Software LPF (B=0.1, removes 90%) → Madgwick (beta=0.5)
-  Raw Accel (1kHz) → Software LPF (B=0.14, removes 86%) → Madgwick
-  Total lag: ~150ms
-  Result: PID sees old data, oscillations likely, D-term must be very low
-
-FIXED FILTERING CHAIN:
-  Raw Gyro → Hardware DLPF (44Hz) → Software LPF (B=0.15, removes 85%) → Madgwick (beta=0.25)
-  Raw Accel → Hardware DLPF (44Hz) → Software LPF (B=0.2, removes 80%) → Madgwick
-  Total lag: ~50ms
-  Result: PID sees fresher data, can use higher D-term safely
-
-KEY CHANGES:
-1. Enabled hardware DLPF at 44 Hz (was disabled)
-   - Provides first-stage noise filtering
-   - Reduces sampling alias risk
-   - Removes motor vibration before software filters
-   
-2. Reduced software filter aggressiveness
-   - ACCEL_LPF_B: 0.14 → 0.2 (less aggressive)
-   - GYRO_LPF_B: 0.1 → 0.15 (less aggressive)
-   - Result: 3x less lag while keeping noise control
-   
-3. Reduced Madgwick beta
-   - MADGWICK_BETA: 0.5 → 0.25 (trust gyro more)
-   - With hardware DLPF, less need for aggressive accel correction
-   - Gyro drift recovery still works, but doesn't dominate
-
-RESULT:
-- Smoother, fresher attitude estimates
-- PID controller gets newer derivative data
-- Can safely increase D-term (which is what PID fix does)
-- Less total system lag = more responsive, fewer oscillations
-*/

@@ -81,8 +81,8 @@ static void write_address(uint8_t reg, uint8_t *addr)
     uint8_t cmd = NRF24L01P_CMD_W_REGISTER | reg;
 
     cs_low();
-    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, 100);
-    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, 100);
+    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, NRF24L01P_SPI_TIMEOUT_MS);
+    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 }
 
@@ -94,7 +94,7 @@ void nrf24l01p_rx_init(channel MHz, air_data_rate bps)
     write_register(NRF24L01P_REG_EN_AA, 0x00);  // disable auto-ack, match transmitter
 
     // Set pipe 0 address to match ESP32 RF24 library default
-    uint8_t addr[5] = {0xE7, 0xE7, 0xE7, 0xE7, 0xE7};
+    uint8_t addr[5] = NRF24L01P_ADDRESS;
     cs_low();
     uint8_t cmd = NRF24L01P_CMD_W_REGISTER | NRF24L01P_REG_RX_ADDR_P0;
     HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, NRF24L01P_SPI_TIMEOUT_MS);
@@ -123,27 +123,20 @@ void nrf24l01p_tx_init(channel MHz, air_data_rate bps)
 {
     nrf24l01p_reset();
 
-    uint8_t addr[5] =
-    {
-        0xE7,
-        0xE7,
-        0xE7,
-        0xE7,
-        0xE7
-    };
+    uint8_t addr[5] = NRF24L01P_ADDRESS;
 
     // TX address
     cs_low();
     uint8_t cmd = NRF24L01P_CMD_W_REGISTER | NRF24L01P_REG_TX_ADDR;
-    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, 100);
-    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, 100);
+    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, NRF24L01P_SPI_TIMEOUT_MS);
+    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 
     // Pipe0 address
     cs_low();
     cmd = NRF24L01P_CMD_W_REGISTER | NRF24L01P_REG_RX_ADDR_P0;
-    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, 100);
-    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, 100);
+    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, NRF24L01P_SPI_TIMEOUT_MS);
+    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 
     write_register(NRF24L01P_REG_EN_AA, 0x00);
@@ -200,7 +193,7 @@ void nrf24l01p_tx_irq()
     else
     {
         // MAX_RT
-        HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, SET);
+        HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
         nrf24l01p_clear_max_rt();
     }
 }
@@ -464,18 +457,18 @@ void nrf24l01p_switch_to_tx(void) {
 // nrf24l01p.c — add this function
 void nrf24l01p_set_tx_address(void)
 {
-    uint8_t addr[5] = {0xE7, 0xE7, 0xE7, 0xE7, 0xE7};
+    uint8_t addr[5] = NRF24L01P_ADDRESS;
 
     cs_low();
     uint8_t cmd = NRF24L01P_CMD_W_REGISTER | NRF24L01P_REG_TX_ADDR;
-    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, 100);
-    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, 100);
+    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, NRF24L01P_SPI_TIMEOUT_MS);
+    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 
     // Pipe 0 must mirror TX address for ACK (even with ACK disabled, set it anyway)
     cs_low();
     cmd = NRF24L01P_CMD_W_REGISTER | NRF24L01P_REG_RX_ADDR_P0;
-    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, 100);
-    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, 100);
+    HAL_SPI_Transmit(NRF24L01P_SPI, &cmd, 1, NRF24L01P_SPI_TIMEOUT_MS);
+    HAL_SPI_Transmit(NRF24L01P_SPI, addr, 5, NRF24L01P_SPI_TIMEOUT_MS);
     cs_high();
 }

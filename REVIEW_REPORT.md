@@ -56,3 +56,15 @@ These affect tuning or hardware, so I would not make them blind. **Do them in th
 3. Tilt the frame nose-down and check the front motors speed up. Repeat for roll left and right, and for yaw with the correct spin directions. The pitch angle is negated and the roll angle is not, which only works if the mixer signs match. The code alone can't prove that.
 4. Switch the remote off mid-throttle and confirm the motors stop within about 100 ms.
 5. Check the telemetry on the base: DT should be a believable number, no longer garbage.
+
+---
+
+## Part 5 — Code cleanup (no behaviour change, compile-checked only)
+
+- Removed three debug-print functions that were never called and did nothing (their UART send was already commented out): `IMU_PrintTelemetry`, `Motor_PrintTelemetry`, `RC_PrintTelemetry`, with their prototypes. This also removes the three "unused variable `len`" warnings.
+- `nrf24l01p`: the 5-byte radio address `E7E7E7E7E7` was typed out in three places. It is now defined once as `NRF24L01P_ADDRESS` in `nrf24l01p.h`. The ten remaining 100 ms SPI timeouts now use `NRF24L01P_SPI_TIMEOUT_MS`, and an `enum` mix-up (`SET` for `GPIO_PIN_SET`) is fixed.
+- `IMU.c`: replaced a 40-line "summary of changes" comment (git history already holds that) with a 5-line description of the current filter chain.
+- `main.c`: removed a no-op self-assignment. `PID_Controller.c`: two comments claimed "10-sample cycle / ~10 Hz" while the code runs the outer loop every 11th pass (about 57 Hz). The comments now match the code.
+- Result: all hand-written sources compile with **zero warnings** under `-Wall -Wextra`.
+
+Deliberately left in place, since they may be work in progress: `ADRC_Controller.c/.h` and `rc_manager.c/.h` (never called), and the unused radio IRQ plumbing.

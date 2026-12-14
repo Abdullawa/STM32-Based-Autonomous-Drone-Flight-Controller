@@ -135,22 +135,3 @@ void motor_apply_outputs(MotorControl *mc)
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, pwm_bl);
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_4, pwm_br);
 }
-
-// =============================================================
-// TELEMETRY
-// =============================================================
-void Motor_PrintTelemetry(MotorControl data)
-{
-    char msg[128];
-
-    int16_t pwm_fl = pwm_from_output(data.motor_front_left);
-    int16_t pwm_fr = pwm_from_output(data.motor_front_right);
-    int16_t pwm_bl = pwm_from_output(data.motor_back_left);
-    int16_t pwm_br = pwm_from_output(data.motor_back_right);
-
-    int len = snprintf(msg, sizeof(msg),
-        "PWM FL:%d FR:%d BL:%d BR:%d\r\n",
-        pwm_fl, pwm_fr, pwm_bl, pwm_br);
-
-    // HAL_UART_Transmit(&huart1, (uint8_t*)msg, (uint16_t)len, 100);
-}

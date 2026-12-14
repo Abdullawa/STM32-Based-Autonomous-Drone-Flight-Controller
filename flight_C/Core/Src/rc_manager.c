@@ -43,35 +43,6 @@ void RC_Update(void)
         HAL_GPIO_WritePin(led_GPIO_Port, led_Pin, GPIO_PIN_RESET);
 }
 
-void RC_PrintTelemetry(void)
-{
-    if (!has_packet) return;
-
-    static dataPacket last_printed = {0};
-
-    // Only print if something changed
-    if (latest_packet.pitch    == last_printed.pitch    &&
-        latest_packet.roll     == last_printed.roll     &&
-        latest_packet.yaw      == last_printed.yaw      &&
-        latest_packet.throttle == last_printed.throttle &&
-        latest_packet.kill     == last_printed.kill)
-        return;
-
-    last_printed = latest_packet;
-
-    char msg[128];
-    int len = snprintf(msg, sizeof(msg),
-                       "Remote: seq:%u pitch:%d roll:%d yaw:%d throttle:%d kill:%u\r\n",
-                       latest_packet.seq,
-                       latest_packet.pitch,
-                       latest_packet.roll,
-                       latest_packet.yaw,
-                       latest_packet.throttle,
-                       latest_packet.kill);
-
-    //HAL_UART_Transmit(&huart1, (uint8_t *)msg, (uint16_t)len, 100);
-}
-
 bool RC_GetLatestPacket(dataPacket *out)
 {
     if (!has_packet) return false;

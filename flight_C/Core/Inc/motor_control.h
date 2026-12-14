@@ -24,6 +24,5 @@ void Motor_PWM_Init(void);
 void Motor_Arm(void);
 
 void motor_apply_outputs(MotorControl *mc);
-void Motor_PrintTelemetry(MotorControl data);
 
 #endif
