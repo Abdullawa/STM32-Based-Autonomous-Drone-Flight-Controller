@@ -40,7 +40,7 @@ struct TelemetryPacket {
     uint16_t FR_PWM;
     uint16_t BL_PWM;
     uint16_t BR_PWM;
-    uint32_t dt_us;
+    uint16_t dt_us;  // saturates at 65535 us; struct is exactly 28 bytes
 };
 #pragma pack(pop)
 
@@ -162,7 +162,7 @@ void loop() {
             if (telem.sync == 0xAA && telem.type == 0x04)
             {
                 Serial.printf(
-                    "P=%.2f R=%.2f PR=%.2f RR=%.2f YR=%.2f PP=%.2f RP=%.2f YP=%.2f FL=%u FR=%u BL=%u BR=%u DT=%lu\n",
+                    "P=%.2f R=%.2f PR=%.2f RR=%.2f YR=%.2f PP=%.2f RP=%.2f YP=%.2f FL=%u FR=%u BL=%u BR=%u DT=%u\n",
                     telem.pitch       / 100.0f,
                     telem.roll        / 100.0f,
                     telem.pitch_rate  / 100.0f,

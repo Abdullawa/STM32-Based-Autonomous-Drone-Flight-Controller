@@ -25,9 +25,24 @@ typedef struct
     uint16_t FR_PWM;         // Front right motor PWM
     uint16_t BL_PWM;         // Back left motor PWM
     uint16_t BR_PWM;         // Back right motor PWM
-    uint32_t dt_us;          // Loop time in microseconds
+    uint16_t dt_us;          // Loop time in microseconds (saturates at 65535)
 } TelemetryPacket;
 #pragma pack(pop)
+
+// The radio sends exactly NRF24L01P_PAYLOAD_LENGTH bytes. Any struct growth
+// beyond that would be silently truncated on air, so fail the build instead.
+_Static_assert(sizeof(TelemetryPacket) == NRF24L01P_PAYLOAD_LENGTH,
+               "TelemetryPacket must be exactly the radio payload length");
+
+// Scale to 0.01 units and saturate to int16 range (casting an out-of-range
+// float to int16_t is undefined behaviour and wrapped values mislead the plot).
+static int16_t scale100_sat(float v)
+{
+    float s = v * 100.0f;
+    if (s >  32767.0f) s =  32767.0f;
+    if (s < -32768.0f) s = -32768.0f;
+    return (int16_t)s;
+}
 
 // ============================================================================
 // TELEMETRY STATE MACHINE
@@ -87,19 +102,19 @@ void Telemetry_Send(float pitch, float roll,
                 // Pack telemetry data
                 pkt.sync       = 0xAA;
                 pkt.type       = 0x04;
-                pkt.pitch      = (int16_t)(pitch      * 100.0f);
-                pkt.roll       = (int16_t)(roll       * 100.0f);
-                pkt.pitch_rate = (int16_t)(pitch_rate * 100.0f);
-                pkt.roll_rate  = (int16_t)(roll_rate  * 100.0f);
-                pkt.yaw_rate   = (int16_t)(yaw_rate   * 100.0f);
-                pkt.pitch_pid  = (int16_t)(pitch_pid  * 100.0f);
-                pkt.roll_pid   = (int16_t)(roll_pid   * 100.0f);
-                pkt.yaw_pid    = (int16_t)(yaw_pid    * 100.0f);
+                pkt.pitch      = scale100_sat(pitch);
+                pkt.roll       = scale100_sat(roll);
+                pkt.pitch_rate = scale100_sat(pitch_rate);
+                pkt.roll_rate  = scale100_sat(roll_rate);
+                pkt.yaw_rate   = scale100_sat(yaw_rate);
+                pkt.pitch_pid  = scale100_sat(pitch_pid);
+                pkt.roll_pid   = scale100_sat(roll_pid);
+                pkt.yaw_pid    = scale100_sat(yaw_pid);
                 pkt.FL_PWM     = FL_PWM;
                 pkt.FR_PWM     = FR_PWM;
                 pkt.BL_PWM     = BL_PWM;
                 pkt.BR_PWM     = BR_PWM;
-                pkt.dt_us      = dt;
+                pkt.dt_us      = (dt > 65535u) ? 65535u : (uint16_t)dt;
 
                 // Switch radio to TX mode (non-blocking register writes)
                 nrf24l01p_switch_to_tx();
