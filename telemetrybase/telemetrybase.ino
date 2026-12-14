@@ -6,6 +6,9 @@ RF24 radio(10, 11);
 // -------------------------------------------------------
 // RC packet — sent TO drone
 // -------------------------------------------------------
+// Unified 28-byte packet, matching the STM32-side dataPacket and
+// TelemetryPacket sizes. Static RX_PW_P0 on both radios is set once
+// and never touched again.
 struct __attribute__((packed)) dataPacket {
     int16_t pitch;
     int16_t roll;
@@ -15,6 +18,7 @@ struct __attribute__((packed)) dataPacket {
     uint8_t type;   // 0x01
     uint8_t kill;
     uint8_t seq;
+    uint8_t spare[16];  // pad 12 -> 28 bytes total
 };
 
 // -------------------------------------------------------
@@ -99,9 +103,10 @@ int16_t deadband(int16_t val, int16_t db) {
 
 dataPacket buildPacket() {
     dataPacket pkt;
-    pkt.pitch    = mapJoystick(readPitch(), 0, 1530, 3229, 1000);
-    pkt.roll     = mapJoystick(readRoll(), 0, 1564, 3218, 1000);
-    pkt.yaw      = mapJoystick(readYaw(), 0, 1642, 3228, 1000);
+    memset(&pkt, 0, sizeof(pkt));  // zero spare bytes explicitly (not left as garbage)
+    pkt.pitch    = deadband(mapJoystick(readPitch(), 0, 1530, 3229, 1000), 40);
+    pkt.roll     = deadband(mapJoystick(readRoll(), 0, 1564, 3218, 1000), 40);
+    pkt.yaw      = deadband(mapJoystick(readYaw(), 0, 1642, 3228, 1000), 40);
     pkt.throttle = mapThrottle(readThrottle(), 0, 3226, 1000);
     pkt.sync     = 0xAA;
     pkt.type     = 0x01;
@@ -114,6 +119,8 @@ dataPacket buildPacket() {
 void setup() {
     Serial.begin(115200);
     delay(100);
+
+    Serial.println("ESP32 is working");
 
     SPI.begin(6, 2, 7, 11);
 
@@ -132,25 +139,21 @@ void setup() {
     radio.openWritingPipe(0xE7E7E7E7E7LL);
     radio.openReadingPipe(0, 0xE7E7E7E7E7LL);
     radio.stopListening();  // start in TX
-    //radio.startListening();
 }
 
 // -------------------------------------------------------
 void loop() {
-   // 1. Build and send RC packet
+    // 1. Build and send RC packet
     dataPacket pkt = buildPacket();
     radio.write(&pkt, sizeof(pkt));
 
+
     // 2. Switch to RX and check for telemetry
-   // ESP32 loop — replace the RX window section
     radio.startListening();
 
-    // Poll for up to 10ms instead of fixed 3ms
     uint32_t rx_start = millis();
-    while (millis() - rx_start < 2)
-    { 
-
-
+    while (millis() - rx_start < 10)
+    {
         if (radio.available())
         {
             TelemetryPacket telem;
@@ -174,12 +177,10 @@ void loop() {
                     telem.BR_PWM,
                     telem.dt_us
                 );
-                    
-            
             }
             break;
         }
     }
 
-   radio.stopListening();
+    radio.stopListening();
 }

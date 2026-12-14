@@ -27,14 +27,11 @@ extern "C" {
 #endif
 
 /* Includes ------------------------------------------------------------------*/
+#include <stdbool.h>
 #include "stm32f4xx_hal.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "IMU.h"
-#include "receiver.h"
-#include "rc_manager.h"
-#include "PID_Controller.h"
 /* USER CODE END Includes */
 
 /* Exported types ------------------------------------------------------------*/
@@ -54,6 +51,8 @@ extern "C" {
 
 /* Exported functions prototypes ---------------------------------------------*/
 void Error_Handler(void);
+extern bool is_armed;
+void Telemetry_Task_50Hz(void);
 
 /* USER CODE BEGIN EFP */
 // Peripheral handles (defined by CubeMX in their respective .c files)

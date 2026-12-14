@@ -5,3 +5,12 @@ flight_C/Release/
 # STM32CubeIDE settings (optional, some people keep these)
 # .cproject
 # .project
+# KiCad autosave / backups / locks
+Flight_Controller_PCB/*-backups/
+Flight_Controller_PCB/_autosave-*
+Flight_Controller_PCB/#auto_saved_files#
+Flight_Controller_PCB/*.lck
+Flight_Controller_PCB/*.kicad_sch-bak
+
+# Python
+__pycache__/

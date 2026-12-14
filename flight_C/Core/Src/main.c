@@ -3,6 +3,18 @@
   ******************************************************************************
   * @file           : main.c
   * @brief          : Main program body
+  *
+  * STREAMLINED LOOP:
+  *   1. Read dt
+  *   2. Drain/process any incoming RC packets (via receiver.c ring buffer)
+  *   3. If no packet received in the last 100ms, zero pitch/roll/yaw/throttle
+  *   4. Read IMU
+  *   5. Run flight_control_loop() unconditionally (telemetry sent inline)
+  *
+  * No arming state machine, no kill-switch gating (not wired up on the
+  * remote yet) — bench test runs the flight loop unconditionally. This
+  * is a TEMPORARY bypass; the kill switch bit already exists in
+  * dataPacket.kill and should be wired back in before first free flight.
   ******************************************************************************
   */
 /* USER CODE END Header */
@@ -16,35 +28,51 @@
 #include "IMU.h"
 #include "receiver.h"
 #include "tim.h"
-#include "dma.h" 
+#include "dma.h"
 #include "rc_manager.h"
 #include "PID_Controller.h"
+#include "ADRC_Controller.h"
 #include "telemetry.h"
 #include "motor_control.h"
-#include "tim.h"
 #include "nrf24l01p.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <math.h> 
+#include <math.h>
 #include <string.h>
 
 /* USER CODE END Includes */
 
 /* USER CODE BEGIN PV */
-static inline void MX_IWDG_Init(void) { /* no-op */ }
-static inline void Watchdog_Refresh(void) { /* no-op */ }
 
-// dt helper — call this once per loop iteration
+// Telemetry buffer (filled by flight loop, read by telemetry task)
+volatile TelemetryBuffer telem_buffer = {0};
+static volatile uint8_t dbg_radio_status = 0xFF;
+
+// Loop frequency monitoring
+static uint32_t loop_count = 0;
+static float total_dt = 0.0f;
+static uint32_t last_freq_log = 0;
+
+// ============================================================================
+// DT HELPER — measures actual loop time from TIM5
+// ============================================================================
 static inline float get_dt_seconds(void)
 {
     static uint32_t last_tick = 0;
     uint32_t now  = __HAL_TIM_GET_COUNTER(&htim5);
     uint32_t diff = (now >= last_tick)
                   ? (now - last_tick)
-                  : (0xFFFFFFFFU - last_tick + now + 1U); // overflow wrap
+                  : (0xFFFFFFFFU - last_tick + now + 1U);
     last_tick = now;
-    return (float)diff * 1e-6f; // µs → seconds
+    return (float)diff * 1e-6f;  // us -> seconds
 }
+
+// ============================================================================
+// WATCHDOG (disabled for now, can enable later)
+// ============================================================================
+static inline void MX_IWDG_Init(void) { /* no-op */ }
+static inline void Watchdog_Refresh(void) { /* no-op */ }
+
 /* USER CODE END PV */
 
 void SystemClock_Config(void);
@@ -56,8 +84,8 @@ int main(void)
 
     MX_GPIO_Init();
     MX_DMA_Init();
-    MX_TIM2_Init();
-    MX_TIM5_Init();
+    MX_TIM2_Init();    // Motor PWM
+    MX_TIM5_Init();    // Loop timing (microsecond counter)
     MX_USART1_UART_Init();
     MX_I2C1_Init();
     MX_SPI1_Init();
@@ -65,90 +93,105 @@ int main(void)
     Motor_PWM_Init();
 
     Telemetry_Init();
+    Receiver_Init();
     IMU_Init();
     IMU_Calibrate(500);
 
-    // Radio starts in TX mode — default state
+    // Radio: starts in RX mode, waiting for RC commands
     nrf24l01p_rx_init(100, _2Mbps);
+    dbg_radio_status = nrf24l01p_get_status();
     nrf24l01p_set_tx_address();
-
+    dbg_radio_status = dbg_radio_status;
 
     HAL_TIM_Base_Start(&htim5);
-    get_dt_seconds(); // seed timer
+    get_dt_seconds();  // Seed the timer
 
-    // State
+    // ================================================================
+    // STATE VARIABLES
+    // ================================================================
     static dataPacket controller = {0};
-    uint8_t  rx_buf[NRF24L01P_PAYLOAD_LENGTH];
     uint32_t last_packet_ms = 0;
 
+    // ================================================================
+    // MAIN LOOP (630 Hz)
+    // ================================================================
     while (1)
     {
         float dt = get_dt_seconds();
-         Watchdog_Refresh();
+        Watchdog_Refresh();
 
-        // -------------------------------------------------------
-        // 1. Check for incoming RC packet — non-blocking
-        // -------------------------------------------------------
-        uint8_t status = nrf24l01p_get_status();
-        if (status & 0x40)  // RX_DR flag
-        {
-            nrf24l01p_rx_receive(rx_buf);
-
-            // Validate sync and type — sync is at byte 8, type at byte 9
-            if (rx_buf[8] == 0xAA && rx_buf[9] == 0x01)
-            {
-                memcpy(&controller, rx_buf, sizeof(dataPacket));
-                last_packet_ms = HAL_GetTick();
-            }
-              
+        // Monitor loop frequency
+        loop_count++;
+        total_dt += dt;
+        uint32_t now = HAL_GetTick();
+        if (now - last_freq_log >= 1000) {
+            // float measured_freq = loop_count / total_dt;
+            // Uncomment to log: printf("Loop: %.1f Hz (dt_ms=%.2f)\r\n", measured_freq, dt*1000);
+            loop_count = 0;
+            total_dt = 0.0f;
+            last_freq_log = now;
         }
 
         // -------------------------------------------------------
-        // 2. Packet loss timeout — hold level after 1 second
+        // 1. DRAIN/PROCESS INCOMING RC PACKETS (non-blocking)
         // -------------------------------------------------------
-        if (HAL_GetTick() - last_packet_ms > 1000)
+        Receiver_Process();
+
+        dataPacket new_packet;
+        if (Receiver_ReadPacket(&new_packet))
         {
-            controller.pitch    = 0;  // centered
+            controller = new_packet;
+            last_packet_ms = now;
+        }
+
+        // -------------------------------------------------------
+        // 2. PACKET LOSS FAILSAFE (zero everything after 100ms)
+        // -------------------------------------------------------
+        bool link_lost = (now - last_packet_ms > 100);
+        if (link_lost)
+        {
+            controller.pitch    = 0;
             controller.roll     = 0;
             controller.yaw      = 0;
-            controller.throttle = 0;    // cut throttle on loss
-            controller.kill     = 0;
+            controller.throttle = 0;
         }
 
         // -------------------------------------------------------
-        // 3. Scale RC inputs
-        //    pitch/roll/yaw: 0-1000 centered at 500 -> degrees
-        //    throttle:       0-1000 -> 0 to MAX_MIX_OUTPUT
+        // 3. SCALE RC INPUTS (0-1000 -> physical units)
         // -------------------------------------------------------
-        float pitch_sp = ((controller.pitch / 1000.0f) * 30.0f) / 4.0f; // 4x reduction for smoother response
-        float roll_sp  = ((controller.roll  / 1000.0f) * 30.0f) / 4.0f;
-        float yaw_sp   = ((controller.yaw   / 1000.0f) * 150.0f) / 4.0f;
-        float throttle = ((controller.throttle / 1000.0f) * MAX_MIX_OUTPUT) / 1.75f;
+        float pitch_sp = 0.00f; //((controller.pitch) / 1000.0f) * 30.0f;
+        float roll_sp  = 0.00f; //((controller.roll)  / 1000.0f) * 30.0f;
+        float yaw_sp   = 0.00f; //((controller.yaw)   / 1000.0f) * 150.0f;
+        float throttle = (controller.throttle / 1000.0f) * MAX_MIX_OUTPUT;
 
         // -------------------------------------------------------
-        // 4. IMU
+        // 4. READ IMU (non-blocking)
         // -------------------------------------------------------
         IMUData imu = IMU_GetAngles(dt);
 
         // -------------------------------------------------------
-        // 5. Flight loop or kill
+        // 5. FLIGHT CONTROL LOOP (runs unconditionally — no kill
+        //    switch wired up yet; see header note above)
         // -------------------------------------------------------
-        if (!controller.kill)
-        {
-            flight_control_loop(imu, pitch_sp, roll_sp, yaw_sp, throttle, dt);
-        }
-        else
-        {
-            __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 1000);
-            __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, 1000);
-            __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, 1000);
-            __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_4, 1000);
-        }
-      }
-    
+        flight_control_loop(imu, pitch_sp, roll_sp, yaw_sp, throttle, dt);
 
+        // -------------------------------------------------------
+        // 6. LED — solid override on link loss. Blinking (once per
+        //    actual telemetry TX) is driven from Telemetry_Send();
+        //    this just forces solid ON as the last word this
+        //    iteration if the link is down, regardless of whether a
+        //    TX toggle already happened above.
+        // -------------------------------------------------------
+        if (link_lost)
+            HAL_GPIO_WritePin(led_GPIO_Port, led_Pin, GPIO_PIN_SET);
+    }
 
+    return 0;  // Never reached
 }
+
+// ============================================================================
+// CUBEMX CALLBACKS (unchanged)
+// ============================================================================
 
 /**
   * @brief System Clock Configuration
@@ -159,14 +202,9 @@ void SystemClock_Config(void)
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
   RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
 
-  /** Configure the main internal regulator output voltage
-  */
   __HAL_RCC_PWR_CLK_ENABLE();
   __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
 
-  /** Initializes the RCC Oscillators according to the specified parameters
-  * in the RCC_OscInitTypeDef structure.
-  */
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
   RCC_OscInitStruct.HSIState = RCC_HSI_ON;
   RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
@@ -181,8 +219,6 @@ void SystemClock_Config(void)
     Error_Handler();
   }
 
-  /** Initializes the CPU, AHB and APB buses clocks
-  */
   RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
                               |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
   RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
@@ -196,8 +232,6 @@ void SystemClock_Config(void)
   }
 }
 
-/* USER CODE BEGIN 4 */
-/* USER CODE BEGIN 4 */
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 {
     if (huart->Instance == USART1)
@@ -209,11 +243,8 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
     if (Receiver_IsIrqPin(GPIO_Pin))
     {
         Receiver_OnIrq();
-        HAL_GPIO_TogglePin(led_GPIO_Port, led_Pin);
     }
 }
-/* USER CODE END 4 */
-/* USER CODE END 4 */
 
 /**
   * @brief  This function is executed in case of error occurrence.
@@ -221,27 +252,15 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
   */
 void Error_Handler(void)
 {
-  /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
   __disable_irq();
   while (1)
   {
   }
-  /* USER CODE END Error_Handler_Debug */
 }
+
 #ifdef USE_FULL_ASSERT
-/**
-  * @brief  Reports the name of the source file and the source line number
-  *         where the assert_param error has occurred.
-  * @param  file: pointer to the source file name
-  * @param  line: assert_param error line source number
-  * @retval None
-  */
 void assert_failed(uint8_t *file, uint32_t line)
 {
-  /* USER CODE BEGIN 6 */
-  /* User can add his own implementation to report the file name and line number,
-     ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
-  /* USER CODE END 6 */
+  /* Add assertion handling */
 }
 #endif /* USE_FULL_ASSERT */

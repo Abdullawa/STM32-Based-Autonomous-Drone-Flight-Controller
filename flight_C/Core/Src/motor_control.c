@@ -17,10 +17,10 @@ MotorControl motor_mixing(float throttle, float pitch_output, float roll_output,
     // BR = CW
     // =========================================================
 
-    output.motor_front_left  = throttle + pitch_output + roll_output - yaw_output; // FL (CW)
-    output.motor_front_right = throttle + pitch_output - roll_output + yaw_output; // FR (CCW)
-    output.motor_back_left   = throttle - pitch_output + roll_output + yaw_output; // BL (CCW)
-    output.motor_back_right  = throttle - pitch_output - roll_output - yaw_output; // BR (CW)
+    output.motor_front_left  = throttle + pitch_output + roll_output + yaw_output; // FL (CW)
+    output.motor_front_right = throttle + pitch_output - roll_output - yaw_output; // FR (CCW)
+    output.motor_back_left   = throttle - pitch_output + roll_output - yaw_output; // BL (CCW)
+    output.motor_back_right  = throttle - pitch_output - roll_output + yaw_output; // BR (CW)
 
     // =========================================================
     // ONLY CLAMP (NO SHIFT, NO SCALING)
@@ -101,7 +101,21 @@ void Motor_PWM_Init(void)
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, 1000);
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_4, 1000);
 
-    HAL_Delay(3000);
+    HAL_Delay(1000);
+
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 2000);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, 2000);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, 2000);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_4, 2000);
+
+    HAL_Delay(100);
+
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 1000);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, 1000);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, 1000);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_4, 1000);
+
+    HAL_Delay(1000);
 }
 
 // =============================================================

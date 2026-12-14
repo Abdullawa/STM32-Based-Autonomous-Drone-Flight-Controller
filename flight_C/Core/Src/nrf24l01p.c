@@ -8,6 +8,7 @@
 
 
 #include "nrf24l01p.h"
+volatile uint8_t dbg_hal_result = 1;
 
 
 static void cs_high()
@@ -175,31 +176,14 @@ void nrf24l01p_rx_receive(uint8_t* rx_payload)
 
 void nrf24l01p_tx_transmit(uint8_t* tx_payload)
 {
-    static uint32_t last_time = 0;
-    static uint32_t ce_pulse_start = 0;
-    static uint8_t transmitting = 0;
-    
-    uint32_t current_time = HAL_GetTick();
-    
-    // Start transmit if interval passed and not already transmitting
-    if (!transmitting && current_time - last_time >= 10) {
-        ce_low();
-        nrf24l01p_flush_tx_fifo();
-        nrf24l01p_write_tx_fifo(tx_payload);
-        ce_high();
-        
-        ce_pulse_start = current_time;
-        transmitting = 1;
-        last_time = current_time;
-    }
-    
-    // Finish transmit after 1ms pulse
-    if (transmitting && current_time - ce_pulse_start >= 1) {
-        ce_low();
-        nrf24l01p_clear_tx_ds();
-        nrf24l01p_clear_max_rt();
-        transmitting = 0;
-    }
+    // Pulse timing (start here, end via nrf24l01p_switch_to_rx()) is owned
+    // entirely by the calling state machine in telemetry.c, which invokes
+    // this exactly once per TX cycle. Do the write and start the pulse
+    // unconditionally — no internal state to get out of sync with the caller.
+    ce_low();
+    nrf24l01p_flush_tx_fifo();
+    nrf24l01p_write_tx_fifo(tx_payload);
+    ce_high();
 }
 
 void nrf24l01p_tx_irq()
@@ -332,11 +316,14 @@ void nrf24l01p_flush_tx_fifo()
 uint8_t nrf24l01p_get_status()
 {
     uint8_t command = NRF24L01P_CMD_NOP;
-    uint8_t status;
+    uint8_t status = 0xAA;  // sentinel — if this doesn't change, HAL call never wrote it
+    HAL_StatusTypeDef result;
 
     cs_low();
-    HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000);
-    cs_high(); 
+    result = HAL_SPI_TransmitReceive(NRF24L01P_SPI, &command, &status, 1, 2000);
+    cs_high();
+
+    dbg_hal_result = (uint8_t)result;
 
     return status;
 }
